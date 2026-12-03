@@ -1,54 +1,97 @@
 # ZeroTier Message Wall
 
-手机在同一 ZeroTier 私有网络中通过浏览器打开电脑 IP，发送消息并即时显示到大屏；Windows 端调用系统 SAPI 朗读。包含 Windows 桌面 GUI、托盘后台、每日提醒、安装和卸载脚本。
+手机通过 ZeroTier 私有网络向 Windows 电脑发送消息，电脑端实时显示并使用 Windows 自带语音朗读。项目包含桌面控制 GUI、托盘后台、每日提醒、Windows 安装/卸载脚本和 EXE 构建脚本。
 
-## Windows 一键构建和安装
+> 当前仓库名为 `mobile`。本 README 只介绍当前仓库中的实现；仓库改名、删除另一个仓库和修改仓库简介需要在 GitHub 仓库设置中操作。
 
-1. Windows 安装 Python 3.10+，克隆本仓库。
-2. 双击 `build_exe.bat`。构建完成后会在 `dist` 生成单文件 `ZeroTierMessageWall.exe`。
-3. 双击仓库根目录的 `install.bat`。系统会弹出管理员权限确认，将程序安装到 `%ProgramFiles%\ZeroTierMessageWall`，创建桌面和开始菜单快捷方式，并询问是否启用当前用户登录自启动。
-4. 首次启动设置至少 8 位访问密码。应用数据（密码、提醒、消息）保存在 `%APPDATA%\ZeroTierMessageWall`，卸载默认保留数据。
-5. 要卸载，运行开始菜单“ZeroTier 消息墙”文件夹中的 `uninstall.ps1`。脚本会移除程序和快捷方式；只有输入 `DELETE` 才会清除本地数据。
+## 功能一览
 
-构建脚本依赖 Python Launcher `py.exe`，会自动创建虚拟环境和下载构建依赖。管理员权限只用于写入 Program Files；登录自启动仅在当前用户标准 `shell:startup` 文件夹创建快捷方式，不写注册表、不注入系统进程。可在安装时选择不启用自启动。
+- **手机浏览器发送**：手机加入同一个 ZeroTier 网络后，使用电脑 GUI 显示的 IP 地址访问，不需要安装 App。
+- **即时大屏展示**：通过 Socket.IO 推送消息；访问 `/display` 并按 F11 可全屏。
+- **Windows 系统朗读**：本机 Windows SAPI 朗读新消息和提醒；中文朗读需要安装 Windows 中文语音。
+- **每日提醒和展示时段**：在 `/admin` 管理提醒、朗读开关和大屏展示时间。
+- **Windows 桌面 GUI**：显示服务状态和检测到的 ZeroTier IP，支持复制手机访问地址、打开消息页/大屏/管理页。
+- **托盘后台运行**：关闭窗口会隐藏到托盘，选择托盘菜单中的“退出程序”才停止服务。
+- **保持在线**：程序运行期间请求 Windows 不自动睡眠，但不阻止显示器按电源计划关闭。
+- **安装与卸载**：安装脚本将程序放到 `%ProgramFiles%\ZeroTierMessageWall`，创建桌面/开始菜单快捷方式，并可选择当前用户登录自启动；卸载默认保留个人数据。
+- **本地存储**：消息和提醒保存在 SQLite，不会上传到云端。
 
-## 功能
+程序只负责消息墙的展示时段，不会控制 Windows 关机或开机。定时关机可使用 Windows 任务计划程序；关机后定时开机需要 BIOS/UEFI RTC Wake 或智能插座。
 
-- **手机浏览器 GUI**：访问电脑 ZeroTier IP 即显示响应式消息提交界面，不需要手机 App；电脑 GUI 会自动列出检测到的 ZeroTier IP 和访问地址，可复制给手机。
-- **实时大屏和语音**：消息通过 Socket.IO 即时推送；Windows SAPI 朗读新消息和提醒。
-- **桌面 GUI/状态栏**：查看服务运行状态、ZeroTier IP、复制手机访问链接，以及打开手机页、大屏和提醒管理页。
-- **托盘后台运行**：关闭桌面窗口仅隐藏到系统托盘；在托盘菜单点“退出程序”才停止服务。
-- **每日提醒和展示时间**：管理页面设置提醒及大屏显示时间。电脑必须开机、应用运行且未休眠。
-- **防止睡眠**：应用运行期间阻止系统自动睡眠，但允许显示器依 Windows 电源计划关闭；退出应用后恢复系统策略。
+## Windows：构建、安装和运行
 
-> 定时展示仅控制消息墙显示状态，不会关闭或启动 Windows。计划关机可在 Windows 任务计划程序中配置；关机后定时开机需要 BIOS/UEFI RTC Wake 或智能插座。
+### 构建单文件 EXE
 
-## ZeroTier 和防火墙
-
-1. 手机和 Windows 电脑安装 ZeroTier 并加入同一个网络，在 ZeroTier Central 授权设备。
-2. 安装并运行消息墙。桌面 GUI 中出现 `http://<ZeroTier-IP>:5000` 后，可复制到手机浏览器；在手机输入首次启动设置的访问密码。
-3. 如 Windows 防火墙拦截，请仅允许你的 ZeroTier Managed IP 网段访问 TCP 5000。管理员 PowerShell 示例（替换为自己网络的网段）：
+1. 安装 Python 3.10 或更新版本，并确保 Python Launcher `py.exe` 可用。
+2. 在 Windows 克隆仓库。
+3. 双击 `build_exe.bat`，或在 PowerShell 执行：
 
    ```powershell
-   New-NetFirewallRule -DisplayName "Message Wall over ZeroTier" -Direction Inbound -Protocol TCP -LocalPort 5000 -RemoteAddress 10.147.0.0/16 -Action Allow
+   Set-ExecutionPolicy -Scope Process Bypass
+   .\build_exe.ps1
    ```
 
-不要在路由器上为此服务配置公网端口转发。ZeroTier 提供网络连通性，但这里的 HTTP 本身不是端到端加密；只在可信私网使用并设置强密码。Socket.IO 前端当前从 jsDelivr CDN 加载，浏览器要能访问该 CDN。
+4. 构建产物为 `dist\ZeroTierMessageWall.exe`。首次构建需要网络下载 Python 依赖。
 
-## 从源码运行
+### 安装
+
+双击仓库根目录的 `install.bat` 并批准 Windows UAC 提示。安装器会：
+
+- 安装到 `%ProgramFiles%\ZeroTierMessageWall`（需要管理员权限）；
+- 创建桌面和开始菜单快捷方式；
+- 询问是否在当前 Windows 用户的 `shell:startup` 文件夹创建登录启动快捷方式；
+- 首次启动时提示设置至少 8 位的访问密码。
+
+配置和数据库保存在 `%APPDATA%\ZeroTierMessageWall`。请勿把访问密码提交到 Git。
+
+### 卸载
+
+从开始菜单的“ZeroTier 消息墙”文件夹运行“卸载”，或以管理员身份运行 `uninstall.ps1`。默认保留密码、提醒和消息数据；只有在提示时输入 `DELETE` 才会删除数据。
+
+### 从源码运行
 
 ```powershell
-py -m venv .venv
+py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python desktop.py
 ```
 
-## 页面与语音
+首次启动会提示创建访问密码。开发环境的数据保存在仓库目录；打包版数据位于 `%APPDATA%\ZeroTierMessageWall`。
 
-- `/`：手机消息 GUI。
-- `/display`：大屏显示。
-- `/admin`：展示时间与每日提醒设置。
-- `/health`：服务状态检查。
+## ZeroTier 网络配置
 
-Windows SAPI 使用本机安装的语音。中文朗读需要先在 Windows“设置 → 时间和语言 → 语音”安装中文语音。
+1. 在电脑和手机安装 ZeroTier，并让两台设备加入同一个网络。
+2. 在 ZeroTier Central 授权设备。
+3. 启动程序，在桌面 GUI 中复制电脑的 ZeroTier 地址，例如 `http://10.147.17.8:5000`。
+4. 在手机浏览器打开地址并输入访问密码。
+5. 如果 Windows 防火墙阻止连接，只允许你自己的 ZeroTier Managed IP 网段访问 TCP 5000。管理员 PowerShell 示例（**将网段换成你自己的配置**）：
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "Message Wall over ZeroTier" -Direction Inbound -Protocol TCP -LocalPort 5000 -RemoteAddress 10.147.0.0/16 -Action Allow
+   ```
+
+不要在路由器上为此服务配置公网端口转发。ZeroTier 负责网络连通性，但本项目当前使用 HTTP，应用层流量没有端到端加密；只在可信私有网络使用并设置强密码。Socket.IO 浏览器客户端通过 jsDelivr CDN 加载，因此客户端浏览器需能访问该 CDN。
+
+## 页面
+
+| 路径 | 用途 |
+| --- | --- |
+| `/` | 手机消息提交页面 |
+| `/display` | 大屏消息展示 |
+| `/admin` | 展示时段、朗读和每日提醒管理 |
+| `/health` | 本机服务健康检查 |
+| `/logout` | 退出当前浏览器会话 |
+
+提醒使用 Windows 本地时区，每日同一时间触发一次；应用必须运行且电脑不能休眠。展示时间留空表示全天展示，跨午夜时段也支持。
+
+## 故障排查
+
+- **手机打不开地址**：确认手机与电脑均加入同一 ZeroTier 网络且已授权；确认 GUI 显示的 IP 有效；检查防火墙是否仅允许正确的 ZeroTier 网段访问 TCP 5000。
+- **服务无法启动**：检查端口 5000 是否被其他程序占用；可设置 `PORT` 环境变量换端口，并同步更新防火墙规则。
+- **没有中文朗读**：在 Windows“设置 → 时间和语言 → 语音”安装中文语音；确保设备音量未静音。
+- **提醒没触发**：确认程序持续运行，电脑没有睡眠，并检查 Windows 本地时区和提醒时间。
+
+## 项目安全提示
+
+共享访问密码应只提供给可信用户。ZeroTier 网络成员获得网络连通性后仍需登录应用。请勿将服务直接暴露到公网；对更高安全要求，请在 ZeroTier 私网内配置 HTTPS 反向代理。
