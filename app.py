@@ -2,22 +2,41 @@ import hmac
 import os
 import queue
 import sqlite3
+import sys
 import threading
 from datetime import datetime
 from pathlib import Path
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from dotenv import load_dotenv
-from flask import Flask, redirect, render_template, request, session, url_for
+from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 from flask_socketio import SocketIO, emit
 
-load_dotenv()
-BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = Path(os.getenv("DATABASE_PATH", BASE_DIR / "messages.db"))
+
+def resource_path(relative_path):
+    """Resolve bundled web assets in development and PyInstaller one-file builds."""
+    root = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    return root / relative_path
+
+
+def data_directory():
+    """Keep mutable files out of PyInstaller's temporary extraction directory."""
+    if getattr(sys, "frozen", False):
+        root = Path(os.getenv("APPDATA", Path.home())) / "ZeroTierMessageWall"
+    else:
+        root = Path(__file__).resolve().parent
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+DATA_DIR = data_directory()
+load_dotenv(DATA_DIR / ".env")
+DB_PATH = Path(os.getenv("DATABASE_PATH", DATA_DIR / "messages.db"))
 APP_PASSWORD = os.getenv("APP_PASSWORD", "")
 SECRET_KEY = os.getenv("SECRET_KEY", "change-this-secret-before-use")
+PORT = int(os.getenv("PORT", "5000"))
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder=str(resource_path("templates")), static_folder=str(resource_path("static")))
 app.config.update(SECRET_KEY=SECRET_KEY, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
 socketio = SocketIO(app, async_mode="threading")
 tts_queue = queue.Queue()
@@ -65,10 +84,14 @@ def display_is_open(now=None):
     if not open_time or not close_time:
         return True
     current = now.strftime("%H:%M")
-    # Supports schedules that cross midnight.
     if open_time <= close_time:
         return open_time <= current < close_time
     return current >= open_time or current < close_time
+
+
+@app.get("/health")
+def health():
+    return jsonify(status="ok", time=datetime.now().isoformat(timespec="seconds"))
 
 
 @app.route("/login", methods=["GET", "POST"])
@@ -178,12 +201,11 @@ def on_send_message(data):
 
 
 def say_with_windows_sapi():
-    """Use Windows' built-in SAPI voice via the local pywin32 COM interface."""
     try:
         import pythoncom
         import win32com.client
     except ImportError:
-        print("Windows SAPI TTS unavailable (install requirements on Windows).")
+        app.logger.warning("Windows SAPI TTS unavailable (pywin32 is not installed).")
         return
     pythoncom.CoInitialize()
     try:
@@ -209,8 +231,7 @@ def fire_scheduled_jobs():
         for reminder in due:
             conn.execute("UPDATE reminders SET last_fired=? WHERE id=?", (today, reminder["id"]))
     for reminder in due:
-        payload = {"body": reminder["body"], "at": current}
-        socketio.emit("reminder", payload)
+        socketio.emit("reminder", {"body": reminder["body"], "at": current})
         tts_queue.put("提醒。" + reminder["body"])
 
 
@@ -221,4 +242,4 @@ scheduler.add_job(fire_scheduled_jobs, "interval", seconds=20, id="reminder-and-
 scheduler.start()
 
 if __name__ == "__main__":
-    socketio.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "5000")), allow_unsafe_werkzeug=True)
+    socketio.run(app, host="0.0.0.0", port=PORT, allow_unsafe_werkzeug=True, use_reloader=False)
