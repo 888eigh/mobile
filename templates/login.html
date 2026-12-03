@@ -1,0 +1,3 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>登录 · 消息墙</title><link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}"></head>
+<body class="login-page"><main class="login-card"><div class="eyebrow">ZEROTIER MESSAGE WALL</div><h1>进入消息墙</h1><p>仅限获得访问密码的 ZeroTier 网络成员。</p>{% if error %}<p class="error">{{ error }}</p>{% endif %}<form method="post"><label for="password">访问密码</label><input id="password" name="password" type="password" required autofocus autocomplete="current-password"><button class="primary" type="submit">登录</button></form></main></body></html>
