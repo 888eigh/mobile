@@ -26,9 +26,15 @@ Write-Host '[4/4] Packaging one-file Windows executable...'
   --hidden-import win32com.client `
   --collect-submodules apscheduler `
   --collect-submodules engineio `
+  --collect-submodules psutil `
+  --collect-submodules pystray `
+  --collect-submodules engineio `
   desktop.py
 if ($LASTEXITCODE -ne 0) { throw 'PyInstaller failed.' }
 
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'install.ps1') -Destination 'dist\install.ps1' -Force
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'uninstall.ps1') -Destination 'dist\uninstall.ps1' -Force
 Write-Host ''
 Write-Host 'Build complete: dist\ZeroTierMessageWall.exe' -ForegroundColor Green
-Write-Host 'First launch asks you to create an access password. Data is stored under %APPDATA%\ZeroTierMessageWall.'
+Write-Host 'To install to Program Files, run install.bat from the repository root.'
+Write-Host 'First launch asks you to create an access password; data is stored under %APPDATA%\ZeroTierMessageWall.'

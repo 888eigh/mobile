@@ -5,4 +5,5 @@ python-dotenv==1.1.1
 pywin32==310; platform_system == "Windows"
 pystray==0.19.5; platform_system == "Windows"
 Pillow==11.2.1; platform_system == "Windows"
+psutil==7.0.0; platform_system == "Windows"
 pyinstaller==6.13.0; platform_system == "Windows"
